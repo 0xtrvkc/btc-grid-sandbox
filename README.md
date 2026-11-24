@@ -184,6 +184,8 @@ BTC prices stay on the companion analytics dataset because the grid engine needs
 
 Prices are fetched directly from [dynamic-btc-analytics-dashboard](https://github.com/0xtrvkc/dynamic-btc-analytics-dashboard): `btc_daily_price.json`, `btc_4h_price.json` or `btc_1h_price.json`. The flat `{date: close}` data are sorted and interpreted in UTC; each picker is bounded to the loaded file's actual coverage.
 
+The files are tried on three hosts in order: the dataset's GitHub Pages site, `raw.githubusercontent.com`, then jsDelivr. Some ISPs and corporate networks block `raw.githubusercontent.com`, so it is no longer the only route. The coverage line names the host that served the data (for example `via GitHub Pages`), and JSON exports record it. jsDelivr can cache `@main` for up to about 12 hours, so it is the last resort.
+
 The sandbox is future-data compatible, not a live exchange feed. New candles become available only after those source files are updated. **Fetch newest** bypasses the browser cache; with **Follow latest** enabled, the rolling one-year window advances to the newest loaded candle. A stale-source warning prevents an old dataset from looking current. Duplicate timestamps use the last supplied observation and are disclosed in the coverage line.
 
 Adaptive setup additionally requests `mvrv.json` from that repository. If it is unavailable, price-only backtests and manual configuration continue to work; the adaptive readout reports MVRV as unavailable rather than substituting a future or fabricated value.

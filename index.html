@@ -369,7 +369,7 @@ tbody tr:hover{background:var(--tint)}
           <tr><td>Profit factor / win rate</td><td>Daily profit factor uses net equity gains divided by losses, including inventory effects. Daily win rate excludes flat days. Matched-cycle stats include completed adjacent pairs only; a 100% cycle win rate can coexist with a losing portfolio. ∞ means gains without observed losses; no observations show N/A.</td></tr>
           </tbody></table></div></article>
           <article class="info wide"><h3>Bootstrap robustness</h3><p>Inspired by <a href="https://www.pybroker.com/en/latest/notebooks/3.%20Evaluating%20with%20Bootstrap%20Metrics.html" target="_blank" rel="noopener noreferrer">PyBroker’s bootstrap evaluation</a>. This browser implementation uses 1,000 deterministic moving-block resamples of total account daily returns with a fixed seed of 20261004. Each path has the observed return count; seven-day blocks are drawn with replacement, the last block is truncated, and blocks never cross missing calendar days. Isolated returns that cannot join a complete block are disclosed. At least 30 daily returns and one complete block are required.</p><p>Sharpe uses sample standard deviation and the configured daily risk-free rate, annualized by √365. Its central 95% percentile range is N/A if fewer than 90% of paths have a defined Sharpe. Compounded return uses the sampled daily returns over the sample horizon, which excludes missing-day changes and the initial entry interval; it need not equal full-run ROI. Daily-close drawdown starts at normalized equity 1 and includes its initial peak. The p95 and p99 drawdowns are positive loss magnitudes. These estimates include the selected strategy’s in-sample bias, may include partial first/last daily intervals, and cannot bound future losses.</p><p>PyBroker uses per-bar BCa confidence intervals; this implementation uses seven-day moving blocks and percentile ranges. It does not run Python or PyBroker, retrain or optimize the grid, recompute orders on synthetic prices, or measure intraday drawdown. The observed backtest and balances remain unchanged.</p></article>
-          <article class="info wide"><h3>Original model &amp; reproducibility</h3><p>The original mode preserves the v1 <a href="https://github.com/jordantete/grid_trading_bot/blob/master/docs/concepts/grid-trading.md" target="_blank" rel="noopener noreferrer">grid_trading_bot-inspired model</a>: N price levels, a 50% BTC seed, midpoint filters and Q = initial balance / N / entry price. Its default end policy marks open holdings. A midpoint remains a chart reference in both modes; optional activation triggers are separate.</p><p>Prices are fetched directly from the <a href="https://github.com/0xtrvkc/dynamic-btc-analytics-dashboard" target="_blank" rel="noopener noreferrer">BTC analytics dataset</a>, which has 1D, 4H and 1H closes. MVRV for the adaptive setup comes from the <a href="https://cointh.com/api-docs" target="_blank" rel="noopener noreferrer">cointh.com public API</a>, falling back to the analytics dataset. An MVRV value more than 3 days older than the test start is reported as stale and ignored. A stale price source is flagged in the status line and the run notes. Picker limits come from the loaded file. Naive timestamps are UTC, invalid records are counted, and gaps are reported. Default ranges use only the first selected close. Every bar affects accounting; only plotted lines may be reduced while preserving bucket extrema. JSON exports retain inputs, selected-data hash, definitions, results and the quant summary.</p><p>Close-only data cannot reconstruct ticks, candle extremes or liquidity. Binance rules are adapted for this research sandbox; this is not an exact replica of live exchange execution. The quant summary is generated deterministically from measured results, with no remote AI or trading connection.</p></article>
+          <article class="info wide"><h3>Original model &amp; reproducibility</h3><p>The original mode preserves the v1 <a href="https://github.com/jordantete/grid_trading_bot/blob/master/docs/concepts/grid-trading.md" target="_blank" rel="noopener noreferrer">grid_trading_bot-inspired model</a>: N price levels, a 50% BTC seed, midpoint filters and Q = initial balance / N / entry price. Its default end policy marks open holdings. A midpoint remains a chart reference in both modes; optional activation triggers are separate.</p><p>Prices are fetched directly from the <a href="https://github.com/0xtrvkc/dynamic-btc-analytics-dashboard" target="_blank" rel="noopener noreferrer">BTC analytics dataset</a>, which has 1D, 4H and 1H closes. The same files are tried on GitHub Pages, raw GitHub and jsDelivr in that order, because some networks block one of these hosts; the status line names the host used. MVRV for the adaptive setup comes from the <a href="https://cointh.com/api-docs" target="_blank" rel="noopener noreferrer">cointh.com public API</a>, falling back to the analytics dataset. An MVRV value more than 3 days older than the test start is reported as stale and ignored. A stale price source is flagged in the status line and the run notes. Picker limits come from the loaded file. Naive timestamps are UTC, invalid records are counted, and gaps are reported. Default ranges use only the first selected close. Every bar affects accounting; only plotted lines may be reduced while preserving bucket extrema. JSON exports retain inputs, selected-data hash, definitions, results and the quant summary.</p><p>Close-only data cannot reconstruct ticks, candle extremes or liquidity. Binance rules are adapted for this research sandbox; this is not an exact replica of live exchange execution. The quant summary is generated deterministically from measured results, with no remote AI or trading connection.</p></article>
         </div>
       </section>
       <footer class="footer"><span>BTC Grid Sandbox · v3 · Research in your browser · MVRV data via <a href="https://cointh.com" target="_blank" rel="noopener noreferrer">cointh.com</a> when available</span><span>Historical simulation. Not financial advice.</span></footer>
@@ -729,7 +729,8 @@ var GridEngine = (() => {
 (() => {
   'use strict';
   let activeView='backtest';
-  const $=id=>document.getElementById(id),ROOT='https://raw.githubusercontent.com/0xtrvkc/dynamic-btc-analytics-dashboard/main/';
+  const $=id=>document.getElementById(id),ROOT='https://raw.githubusercontent.com/0xtrvkc/dynamic-btc-analytics-dashboard/main/',
+    DATA_MIRRORS=[['GitHub Pages','https://0xtrvkc.github.io/dynamic-btc-analytics-dashboard/'],['raw GitHub',ROOT],['jsDelivr','https://cdn.jsdelivr.net/gh/0xtrvkc/dynamic-btc-analytics-dashboard@main/']];
   const FILES={'1d':'btc_daily_price.json','4h':'btc_4h_price.json','1h':'btc_1h_price.json','import':null},cache=new Map();
   // MVRV: CoinTH public API first (CORS, daily, free with attribution), then the analytics repository file.
   const COINTH_MVRV='https://cointh.com/api/v1/indicators/mvrv/history?format=json',CYCLE_ORIGINS=GridEngine.CYCLE_ORIGINS,MIN_ANNUAL_DAYS=30,MVRV_STALE_DAYS=3;
@@ -793,10 +794,29 @@ var GridEngine = (() => {
     try{const response=await fetch(url,{cache:reload?'reload':'default',signal:controller.signal});if(!response.ok)throw new Error('HTTP '+response.status);return await response.json();}
     finally{clearTimeout(timer);}
   }
+  // Some networks block raw.githubusercontent.com, so the same files are tried on several hosts.
+  async function fetchFromMirrors(file,{reload=false,signal=null,timeout=15000}={}){
+    const errors=[];
+    for(const [label,base] of DATA_MIRRORS){
+      if(signal?.aborted)throw new DOMException('Aborted','AbortError');
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout),relay=()=>controller.abort();
+      signal?.addEventListener('abort',relay,{once:true});
+      const url=base+file+(reload?'?fresh='+Date.now():'');
+      try{
+        const response=await fetch(url,{signal:controller.signal,cache:reload?'no-store':'default'});
+        if(!response.ok)throw new Error('HTTP '+response.status);
+        return {data:await response.json(),mirror:label,url:base+file};
+      }catch(error){
+        if(signal?.aborted)throw error;
+        errors.push(label+': '+(error.name==='AbortError'?'timed out':error.message));
+      }finally{clearTimeout(timer);signal?.removeEventListener('abort',relay);}
+    }
+    throw new Error('Could not reach any copy of '+file+' ('+errors.join('; ')+').');
+  }
   async function loadMvrvData(reload=false){
     const errors=[];
-    for(const [label,url,parse] of [['cointh.com',COINTH_MVRV,parseCointhMvrv],['analytics repository',ROOT+'mvrv.json',parseRepoMvrv]]){
-      try{const rows=parse(await fetchJSON(url,{reload}));if(!rows.length)throw new Error('no valid observations');mvrvData=rows;mvrvSource=label;mvrvError=null;break;}
+    for(const [label,url,parse] of [['cointh.com',COINTH_MVRV,parseCointhMvrv],['analytics repository',null,parseRepoMvrv]]){
+      try{const rows=parse(url?await fetchJSON(url,{reload}):(await fetchFromMirrors('mvrv.json',{reload})).data);if(!rows.length)throw new Error('no valid observations');mvrvData=rows;mvrvSource=label;mvrvError=null;break;}
       catch(error){errors.push(label+': '+(error.name==='AbortError'?'timed out':error.message));}
     }
     if(errors.length===2){mvrvData=null;mvrvSource=null;mvrvError=errors.join(' · ');}
@@ -938,9 +958,8 @@ var GridEngine = (() => {
         if(key==='import')throw new Error('Choose a JSON file with “Import” to use imported data.');
         fetchController=new AbortController();const controller=fetchController,timeout=setTimeout(()=>controller.abort(),35000);
         try{
-          const url=ROOT+FILES[key]+(reload?'?fresh='+Date.now():'');const response=await fetch(url,{signal:controller.signal,cache:reload?'no-store':'default'});
-          if(!response.ok)throw new Error('Price request returned HTTP '+response.status+'.');
-          item={...GridEngine.parseData(await response.json()),granularity:key,interval:GridEngine.INTERVALS[key],fetchedAt:new Date().toISOString()};cache.set(key,item);
+          const {data,mirror,url}=await fetchFromMirrors(FILES[key],{reload,signal:controller.signal});
+          item={...GridEngine.parseData(data),granularity:key,interval:GridEngine.INTERVALS[key],fetchedAt:new Date().toISOString(),mirror,sourceUrl:url};cache.set(key,item);
         }finally{clearTimeout(timeout);}
       }
       if(id!==loadId)return;
@@ -956,7 +975,7 @@ var GridEngine = (() => {
       item.stale=stale;item.ageDays=age/GridEngine.DAY;
       if(item.invalid)quality.push(num(item.invalid)+' invalid excluded');if(item.duplicates)quality.push(num(item.duplicates)+' duplicate timestamps replaced');
       if(stale)quality.push('SOURCE STALE · newest candle '+Math.floor(age/GridEngine.DAY)+'d old');
-      set('coverage',num(item.bars.length)+' bars · '+stamp(first)+' → '+stamp(last)+' UTC · '+gran.toUpperCase()+' · '+(followLatest?'rolling 1Y':'fixed dates')+(item.local?' · local '+item.sourceName:'')+(quality.length?' · '+quality.join(' · '):''));
+      set('coverage',num(item.bars.length)+' bars · '+stamp(first)+' → '+stamp(last)+' UTC · '+gran.toUpperCase()+' · '+(followLatest?'rolling 1Y':'fixed dates')+(item.local?' · local '+item.sourceName:item.mirror?' · via '+item.mirror:'')+(quality.length?' · '+quality.join(' · '):''));
       if(defaults)centerRange();else updatePreview();
       updateAdaptivePreview();
       showStatus((stale?staleText(item)+' ':result?'Newest data loaded — press Run backtest to update the results. ':'Data ready. Configure the grid or run the default setup. ')+(item.invalid?num(item.invalid)+' invalid observations excluded.':''),stale||!!result);
@@ -1003,7 +1022,7 @@ var GridEngine = (() => {
     const started=performance.now(),currentLoad=loadId;
     try{
       const [computed,hash]=await Promise.all([compute(input.bars,input.cfg),digest(input.bars)]);if(currentLoad!==loadId)return;
-      computed.dataInfo={url:dataset.local?null:ROOT+FILES[loadedGranularity],source:dataset.local?dataset.sourceName:FILES[loadedGranularity],stale:!!dataset.stale,ageDays:dataset.ageDays??null,interval:dataset.interval,mvrvSource,local:!!dataset.local,fetchedAt:loadTime,fullCount:dataset.bars.length,first:iso(dataset.bars[0].t),last:iso(dataset.bars.at(-1).t),invalid:dataset.invalid,duplicates:dataset.duplicates,selectedCount:input.bars.length,selectedSHA256:hash,hasOHLC:input.bars.some(b=>b.hasOHLC)};
+      computed.dataInfo={url:dataset.local?null:dataset.sourceUrl||ROOT+FILES[loadedGranularity],mirror:dataset.local?null:dataset.mirror||null,source:dataset.local?dataset.sourceName:FILES[loadedGranularity],stale:!!dataset.stale,ageDays:dataset.ageDays??null,interval:dataset.interval,mvrvSource,local:!!dataset.local,fetchedAt:loadTime,fullCount:dataset.bars.length,first:iso(dataset.bars[0].t),last:iso(dataset.bars.at(-1).t),invalid:dataset.invalid,duplicates:dataset.duplicates,selectedCount:input.bars.length,selectedSHA256:hash,hasOHLC:input.bars.some(b=>b.hasOHLC)};
       computed.requestedPeriod={start:$('start-date').value,end:$('end-date').value};computed.ranAt=new Date().toISOString();result=computed;dirty=false;page=0;
       renderResults();renderLog();$('results').classList.remove('stale');$('stale-badge').hidden=true;showStatus((dataset.stale?staleText(dataset)+' · ':'')+'Complete · '+num(result.rows.length)+' bars · '+num(result.trades.length)+' fills · '+num(result.matches.length)+' matched pairs · '+((performance.now()-started)/1000).toFixed(2)+'s',!!dataset.stale);
       for(const id of ['export-trades','export-config','export-matches'])$(id).disabled=false;

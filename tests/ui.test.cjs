@@ -21,7 +21,7 @@ test('robustness panel, summary and JSON export use the same computed results',(
   assert.match(elements.get('bootstrap-note').textContent,/1000 reproducible resamples/);
   assert.match(r.quantSummary.text,/95% percentile Sharpe range/);
   const out=JSON.parse(downloads.get('btc-grid-run.json'));
-  assert.equal(out.sandbox_version,'2.1');
+  assert.equal(out.sandbox_version,'3.0');
   assert.equal(JSON.stringify(out.bootstrap),JSON.stringify(r.analytics.bootstrap));
   assert.equal(out.stats.roi,r.stats.roi);
 });

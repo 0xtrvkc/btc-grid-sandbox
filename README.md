@@ -2,14 +2,14 @@
 
 [Open the dashboard](https://0xtrvkc.github.io/btc-grid-sandbox/)
 
-A browser-only BTC spot-grid backtester in one `index.html`. Download it and open it directly, or use GitHub Pages. No backend, framework, package installation or build step. Internet access is needed for price files and chart libraries.
+A browser-only BTC spot-grid backtester in one `index.html`, with a macOS-style tinted-glass interface (light and dark, following the system setting). Download it and open it directly, or use GitHub Pages. No backend, framework, package installation or build step. Internet access is needed for price files and chart libraries.
 
 ## Quick start
 
 1. Download `index.html` from this repository and open it in a browser. The standalone download named `sandbox.html` works the same way.
 2. Wait for BTC data to load and the default backtest to complete.
 3. Select **Configure strategy**. Choose a granularity, UTC date range, investment, price boundaries, grid count, spacing and fee.
-4. Optionally enable the entry trigger, take-profit or stop-loss. These thresholds are **BTC prices in USD**, not portfolio return percentages.
+4. Optionally enable the entry trigger, take-profit or stop-loss. These thresholds are **BTC prices in USD**, not portfolio return percentages. The fields stay empty until enabled; the suggested value is shown as a placeholder.
 5. Press **Run backtest**. Input changes take effect on the next run. **Reset** restores the default configuration and runs it again.
 6. Inspect **Overview**, **Profit lab**, **Risk & drawdown**, **Quant summary** and **Execution log**. Use the exports to save the run, fills, matched pairs or summary.
 
@@ -17,9 +17,13 @@ A browser-only BTC spot-grid backtester in one `index.html`. Download it and ope
 
 **Grid intervals and Net Profit / Grid are linked in both directions.** Editing the profit target solves for the nearest valid integer interval count. Editing the interval count recalculates the achievable average net profit after both fill fees. Range, fee, spacing and model changes preserve whichever of those two controls you edited last.
 
+**Losing grids are blocked.** If any interval's net profit per completed cycle is ≤ 0 after both fees, the preview shows a red warning with the real (negative) value and the run is refused. If a target can't be reached within 2–170 intervals, the closest achievable value is shown instead of silently snapping to a limit.
+
+**Stale data stays visible.** When the source's newest candle is older than expected, the status line and the run notes keep saying so after the run. Editing any input dims the results and shows an “Out of date” badge until you rerun.
+
 ### Cash-flow-first overview
 
-The first result block separates the grid engine's realized cash flow from the marked account value. A grid can harvest profitable buy→sell cycles while its remaining BTC inventory is underwater, so the dashboard presents both without allowing one to hide the other.
+The Overview leads with the account result (return after fees, buy & hold after fees, total P&L, maximum drawdown). The grid cash-flow block follows as collapsible supporting detail, and turns neutral when the account is underwater, so realized cycle income can't read as the headline result. A grid can harvest profitable buy→sell cycles while its remaining BTC inventory is underwater, so the dashboard presents both without allowing one to hide the other.
 
 The cash-flow cockpit includes:
 
@@ -42,13 +46,17 @@ The simulator provides three explicit execution modes:
 - **OHLC path · estimated:** accepts timestamped OHLC JSON and traverses O→L→H→C for an up bar or O→H→L→C for a down bar. This is an estimate because OHLC does not reveal the true tick sequence.
 - **Close-only · calibrated sensitivity:** leaves every simulated fill and account statistic unchanged, while showing a separate grid-profit sensitivity using a user-entered fill multiplier.
 
-Local JSON import accepts a flat `{timestamp: close}` object, timestamp keys whose values are OHLC objects, or an array of timestamped rows. Unix timestamps in seconds or milliseconds are supported. Files remain local to the browser. Minute-spaced imports automatically select **1M · imported**, allowing higher-fidelity reconstruction without shipping a very large permanent dataset with the app.
+Local JSON import accepts a flat `{timestamp: close}` object, timestamp keys whose values are OHLC objects, or an array of timestamped rows. Unix timestamps in seconds or milliseconds are supported. Files remain local to the browser. The bar interval is detected from the median timestamp spacing and matched to the nearest of 1m, 5m, 15m, 30m, 1h, 2h, 4h, 6h, 8h, 12h or 1D, so a 15-minute file is never treated as hourly. Imports appear as **Imported · 15M · file.json** in the granularity menu and never replace the remote datasets. Choosing **Imported file…** before importing opens the file picker and keeps the current data loaded.
 
-Order sizing can remain capital-feasible or use an exact fractional **BTC per order**. Exact entry and final-exit price overrides reproduce known exchange executions without changing the selected timestamps. Optional exchange grid profit and matched-cycle inputs populate the execution-fidelity audit with fill capture, profit error and the most likely discrepancy driver. They never tune the backtest.
+**Stops.** Take-profit and stop-loss are checked at every observed path point: each close, or each O/H/L/C point in OHLC mode. **Stop fill price** defaults to the observed price that triggered the stop (conservative). **At threshold** fills at the stop price, unless the bar gapped through it, in which case it fills at the gap price. Run notes show the fill next to the threshold.
+
+**Grid-profit convention.** *Strict* (default) counts only grid buy → grid sell pairs. *Exchange-style* also pairs the BTC bought at activation with its first grid sell at the activation price, which is closer to how many exchanges count completed sells. Total P&L is identical under both; use exchange-style when comparing with an exchange's grid profit.
+
+Order sizing can remain capital-feasible or use an exact fractional **BTC per order**. Exact entry and final-exit price overrides reproduce known exchange executions without changing the selected timestamps. The final-exit override only replaces the end-of-test liquidation price, so it needs **Stop bot** and **Sell all BTC**; otherwise it is disabled. Retained BTC is always marked at the observed close. Optional exchange grid profit and matched-cycle inputs populate the execution-fidelity audit with fill capture, profit error and the most likely discrepancy driver. They never tune the backtest.
 
 ### Adaptive quant setup
 
-The configuration now includes an optional **Adaptive** setup assistant. It combines the selected price file with `mvrv.json` from the companion analytics repository and proposes a grid as of the selected backtest start:
+The configuration now includes an optional **Adaptive** setup assistant. It combines the selected price file with daily MVRV and proposes a grid as of the selected backtest start. MVRV comes from the free [cointh.com API](https://cointh.com/api-docs) (`/api/v1/indicators/mvrv/history`, CORS-enabled, credited in the footer), falling back to `mvrv.json` from the companion analytics repository. The source in use is shown under the card. An MVRV value more than 3 days older than the test start is reported as stale and ignored, so only price signals set the regime.
 
 - trailing 90-day log-return volatility sizes a 30-day expected-move range;
 - 30-day and 90-day price momentum, plus directional efficiency, classify trend pressure and grid suitability;
@@ -107,7 +115,7 @@ These are historical sample sensitivity estimates, not future probabilities or o
 
 Dark and light themes, window-style chrome, keyboard controls and a navigation dropdown below 800px. The default view runs the latest available year of 1-hour data; it is an example configuration, not an optimized strategy.
 
-Cycle-window returns are measured from the first to the last observed bar inside each UTC window, using the same cumulative grid simulation. They are not hypothetical fresh grid launches at every halving or a comparison with complete historical cycle returns when the selected backtest covers only part of a window. Confirmed halving origins are fixed at 2012-11-28, 2016-07-09, 2020-05-11 and 2024-04-20; a future estimated date never closes the live cycle.
+Cycle-window returns run from the last bar before each UTC window to the last bar inside it (initial capital for the run's first window), so windows chain exactly to full-run ROI. A window that reaches the next halving is clipped there and marked partial, never dropped. All windows use the same cumulative grid simulation. They are not hypothetical fresh grid launches at every halving or a comparison with complete historical cycle returns when the selected backtest covers only part of a window. Confirmed halving origins are fixed at 2012-11-28, 2016-07-09, 2020-05-11 and 2024-04-20; a future estimated date never closes the live cycle.
 
 ## Grid conventions
 
@@ -130,7 +138,7 @@ The **Original simple · v1** option retains the [grid_trading_bot-inspired](htt
 | Matched grid profit | Completed adjacent grid buy/sell spreads less both fees; seed sales and stop liquidation excluded |
 | Floating / other P&L | Total P&L minus matched grid profit; includes inventory and unmatched effects |
 | Realized + unrealized | An alternative reconciliation using weighted average cost, including entry fees |
-| Total APR | Full-window ROI × 365 / elapsed calendar days |
+| Total APR | Full-window ROI × 365 / elapsed calendar days; APR, CAGR, APY and Calmar show N/A under 30 days |
 | Bot APR | P&L at bot stop / starting capital × 365 / elapsed days since activation |
 | Grid APR | Net matched profit / starting capital × 365 / bot duration |
 | Grid APY scenario | `(1 + Grid APR / 365)^365 − 1`; hypothetical daily reinvestment, not simulated |
@@ -147,7 +155,7 @@ Return formulas use decimals; the dashboard displays percentages. Annualization 
 
 The [Binance grid-profit and annualized-yield explanation](https://www.binance.com/en/support/faq/detail/688ff6ff08734848915de76a07b953dd) informs the distinction between cycle income and total account P&L. A profitable grid cycle does not establish a profitable portfolio. Retained BTC continues to affect full-window performance after a bot stop; bot APR ends at that stop.
 
-Buy & hold is shown gross beside ROI, with a fee-adjusted result underneath. Missing daily observations are excluded from daily return statistics. Full-run statistics remain unchanged when selecting a shorter visual window. Short or degenerate samples display N/A where appropriate.
+Buy & hold is shown after fees (entry fee, plus an exit fee whenever the bot ends in cash) in the headline, the edge and the equity chart, with the gross price return underneath. Missing daily observations are excluded from daily return statistics. Full-run statistics remain unchanged when selecting a shorter visual window. Short or degenerate samples display N/A where appropriate.
 
 ### Risk and trade statistics
 
@@ -166,7 +174,11 @@ Buy & hold is shown gross beside ROI, with a fee-adjusted result underneath. Mis
 | BTC exposure | BTC market value / account equity; the average is weighted by elapsed time |
 | BTC beta / correlation | Sensitivity to and co-movement with daily BTC returns; at least 20 paired daily returns required |
 
-The scorecard also includes daily win rate, best and worst day, longest losing-day streak, matched holding time, turnover, recovery factor, tracking error, information ratio and annualized Jensen alpha. Legacy per-bar Sharpe and Sortino retain the original analyzer convention with its fixed 3% risk-free assumption.
+The scorecard also includes daily win rate, best and worst day, longest losing-day streak, matched holding time, turnover, recovery factor, tracking error, information ratio and annualized Jensen alpha. Legacy per-bar Sharpe and Sortino retain the original analyzer convention with its fixed 3% risk-free assumption, and show N/A when a denominator is undefined.
+
+## Price source choice
+
+BTC prices stay on the companion analytics dataset because the grid engine needs intraday bars: it provides 1H and 4H closes, and imports cover anything finer. The cointh.com API is daily-only, has no OHLC candles and doesn't name its price source, so it is used only for MVRV.
 
 ## Data and execution limits
 
@@ -192,6 +204,6 @@ Historical simulation. Not financial advice.
 
 ### Automated checks
 
-Run `node --test tests/*.test.cjs` with Node.js 22 or newer; no packages are required. GitHub Actions runs the same checks on pull requests and pushes to `main`. The suite covers independent bootstrap formula comparisons, fixed-seed reproducibility, gaps and degenerate samples, accounting reconciliation across model/spacing/exit combinations, worker parity, robustness-panel state changes and JSON/summary export integration.
+Run `node --test tests/*.test.cjs` with Node.js 22 or newer; no packages are required. `tests/fixes.test.cjs` covers the v3 audit fixes: exit-override validity, losing-grid rejection and unreachable targets, exchange-style pairing, intrabar and threshold stops, gap fills, halving-clipped and chained cycle windows, interval detection, legacy ratio N/A, the after-fee hold benchmark, CoinTH MVRV parsing, stale-data run notes and the under-30-day annualization guard. GitHub Actions runs the same checks on pull requests and pushes to `main`. The suite covers independent bootstrap formula comparisons, fixed-seed reproducibility, gaps and degenerate samples, accounting reconciliation across model/spacing/exit combinations, worker parity, robustness-panel state changes and JSON/summary export integration.
 
 For the bootstrap upgrade, 100 seeded full-output regression scenarios also matched the pre-upgrade engine after removing the new analytics field. A full browser visual check was unavailable because the browser binary could not be downloaded in the execution environment; the panel and export integration were exercised with a minimal DOM harness.

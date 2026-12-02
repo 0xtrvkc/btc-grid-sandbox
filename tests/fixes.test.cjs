@@ -84,7 +84,7 @@ function ui(){
   const c=vm.createContext({document,Intl});
   vm.runInContext(html.match(/<script id="grid-engine">([\s\S]*?)<\/script>/)[1],c);
   const app=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].at(-1)[1];
-  vm.runInContext(app.replace("document.addEventListener('DOMContentLoaded',init,{once:true});","globalThis.hooks={parseCointhMvrv,parseRepoMvrv,buildRunNotes,annual};"),c);
+  vm.runInContext(app.replace("document.addEventListener('DOMContentLoaded',init,{once:true});","globalThis.hooks={parseCointhMvrv,parseRepoMvrv,buildRunNotes,annual,topUpLive};"),c);
   return c;
 }
 test('MVRV: CoinTH column format parses in either documented shape; errors surface',()=>{
@@ -101,4 +101,30 @@ test('U2/C11: stale data stays in run notes; annualized rates are withheld under
   assert.match(h.buildRunNotes(r).join(' '),/Stale price source/);
   assert.match(h.buildRunNotes(r).join(' '),/APR, CAGR and APY are hidden/);
   assert.equal(h.annual(123,10),'N/A · <30d');assert.equal(h.annual(12.3456,45),'+12.35%');
+});
+test('Live top-up: closed exchange candles extend a stale file and replace its partial last bar',async()=>{
+  const h=ui().hooks,t0=Date.UTC(2026,10,20),bars=Array.from({length:30},(_,i)=>({t:t0+i*H,p:100+i,o:100+i,h:100+i,l:100+i,hasOHLC:false}));
+  const last=bars.at(-1).t,now=last+5*H+20*60000; // 4 more hours have closed after the last bar; the candle opened at +5h is still open
+  const urls=[];
+  const bitstamp=async url=>{urls.push(url);const start=Number(new URL(url).searchParams.get('start'))*1000;
+    return {data:{ohlc:Array.from({length:7},(_,i)=>({timestamp:String((start+i*H)/1000),close:String(130+i)}))}};};
+  const r=await h.topUpLive({bars},'1h',{now,fetcher:bitstamp});
+  assert.equal(r.liveError,undefined);assert.match(urls[0],/bitstamp\.net.*step=3600.*start=/);
+  assert.equal(r.liveTail.source,'Bitstamp BTC/USD');assert.equal(r.liveTail.added,4);assert.equal(r.liveTail.replacedLast,true);
+  assert.equal(r.bars.length,34);assert.equal(r.bars.at(-1).t,last+4*H);
+  assert.equal(r.bars.find(b=>b.t===last).p,130); // partial bar finalized
+  assert.ok(!r.bars.some(b=>b.t>last+4*H)); // open candle excluded
+  // Bitstamp down: falls back to Coinbase; every source down: original bars kept with an explanation.
+  const cb=await h.topUpLive({bars},'1h',{now,fetcher:async url=>{if(/bitstamp/.test(url))throw new Error('HTTP 503');return [[last/1000+3600,0,0,0,131,1],[last/1000,0,0,0,130,1]];}});
+  assert.equal(cb.liveTail.source,'Coinbase BTC-USD');assert.equal(cb.bars.at(-1).p,131);
+  const down=await h.topUpLive({bars},'1h',{now,fetcher:async()=>{throw new Error('HTTP 451');}});
+  assert.equal(down.bars,bars);assert.match(down.liveError,/Bitstamp.*Coinbase.*Binance/);
+  // Implausible prices are rejected; a fresh file and local imports are left alone.
+  const bad=await h.topUpLive({bars},'1h',{now,fetcher:async()=>[[last/1000+3600,0,0,0,1,1]]});
+  assert.ok(bad.liveError);
+  assert.equal((await h.topUpLive({bars},'1h',{now:last+30*60000,fetcher:()=>assert.fail('no fetch')})).liveTail,null);
+  assert.equal((await h.topUpLive({bars,local:true},'1h',{now,fetcher:()=>assert.fail('no fetch')})).liveTail,null);
+  const r2=E.simulate(wave(200),{...base,numGrids:10,bottom:80,top:120});
+  r2.dataInfo={repoLast:new Date(last).toISOString(),liveTail:r.liveTail};
+  assert.match(h.buildRunNotes(r2).join(' '),/4 newer closed candles .* live from Bitstamp/);
 });
